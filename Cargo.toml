@@ -1,0 +1,27 @@
+[package]
+name = "ptree"
+version = "0.1.0"
+edition = "2024"
+description = "A modern Rust reimplementation of XTreeGold file manager"
+license = "MIT"
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+crossbeam-channel = "0.5"
+crossterm = { version = "0.28", features = ["event-stream"] }
+dirs = "6"
+dunce = "1"
+ignore = "0.4"
+notify = "7"
+ratatui = "0.29"
+serde = { version = "1", features = ["derive"] }
+slotmap = "1"
+thiserror = "2"
+toml = "0.8"
+tracing = "0.1"
+tracing-appender = "0.2"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+unicode-width = "0.2"
+
+[dev-dependencies]
+tempfile = "3"
