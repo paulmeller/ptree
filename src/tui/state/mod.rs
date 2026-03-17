@@ -3,6 +3,7 @@ use crate::core::fs::entry::FileEntry;
 use crate::core::tree::TreeModel;
 use crate::core::tree::VisibleNode;
 use crate::core::tree::node::NodeId;
+use crate::tui::agent::AgentPty;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
@@ -11,6 +12,7 @@ pub enum Panel {
     #[default]
     Tree,
     FileList,
+    Agent,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -79,6 +81,11 @@ pub struct AppState {
     pub terminal_size: (u16, u16),
     /// Whether terminal is too small
     pub too_small: bool,
+
+    /// Agent PTY (Claude Code / OpenCode) — None when not running
+    pub agent_pty: Option<AgentPty>,
+    /// Error message from last agent spawn attempt (e.g., CLI not found)
+    pub agent_error: Option<String>,
 }
 
 impl AppState {
@@ -116,6 +123,8 @@ impl AppState {
             should_quit: false,
             terminal_size: (80, 24),
             too_small: false,
+            agent_pty: None,
+            agent_error: None,
         }
     }
 

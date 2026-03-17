@@ -14,6 +14,9 @@ pub struct Config {
 
     #[serde(default)]
     pub theme: ThemeChoice,
+
+    #[serde(default)]
+    pub agent: AgentConfig,
 }
 
 fn default_version() -> u32 {
@@ -110,6 +113,51 @@ pub enum LayoutMode {
     Modern,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum AgentCommand {
+    #[default]
+    Claude,
+    OpenCode,
+}
+
+impl AgentCommand {
+    pub fn binary_name(self) -> &'static str {
+        match self {
+            AgentCommand::Claude => "claude",
+            AgentCommand::OpenCode => "opencode",
+        }
+    }
+
+    pub fn display_name(self) -> &'static str {
+        match self {
+            AgentCommand::Claude => "Claude Code",
+            AgentCommand::OpenCode => "OpenCode",
+        }
+    }
+
+    pub fn install_hint(self) -> &'static str {
+        match self {
+            AgentCommand::Claude => "Install: npm install -g @anthropic-ai/claude-code",
+            AgentCommand::OpenCode => "Install: go install github.com/opencode-ai/opencode@latest",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AgentConfig {
+    #[serde(default)]
+    pub command: AgentCommand,
+}
+
+impl Default for AgentConfig {
+    fn default() -> Self {
+        Self {
+            command: AgentCommand::default(),
+        }
+    }
+}
+
 impl Default for Config {
     fn default() -> Self {
         Self {
@@ -117,6 +165,7 @@ impl Default for Config {
             display: DisplayConfig::default(),
             behavior: BehaviorConfig::default(),
             theme: ThemeChoice::default(),
+            agent: AgentConfig::default(),
         }
     }
 }

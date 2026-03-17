@@ -16,4 +16,8 @@ pub enum Event {
     BranchResult { path: PathBuf, stats: BranchStats },
     /// Periodic tick for animations/updates
     Tick,
+    /// Agent PTY produced output (already fed into parser)
+    AgentOutput,
+    /// Agent process exited
+    AgentExited,
 }

@@ -14,12 +14,14 @@ pub fn handle_key_event(key: KeyEvent, panel: Panel) -> UiAction {
         (KeyModifiers::NONE, KeyCode::Tab) => return UiAction::SwitchPanel,
         (KeyModifiers::NONE, KeyCode::Char('.')) => return UiAction::ToggleHidden,
         (KeyModifiers::NONE, KeyCode::F(2)) => return UiAction::ToggleLayout,
+        (KeyModifiers::NONE, KeyCode::F(3)) => return UiAction::ToggleAgent,
         _ => {}
     }
 
     match panel {
         Panel::Tree => handle_tree_key(key),
         Panel::FileList => handle_file_key(key),
+        Panel::Agent => handle_agent_key(key),
     }
 }
 
@@ -81,6 +83,15 @@ fn handle_file_key(key: KeyEvent) -> UiAction {
         (KeyModifiers::CONTROL, KeyCode::Char('i')) => UiAction::InvertTags,
 
         _ => UiAction::None,
+    }
+}
+
+fn handle_agent_key(key: KeyEvent) -> UiAction {
+    match (key.modifiers, key.code) {
+        // Escape returns focus to tree panel (agent keeps running)
+        (KeyModifiers::NONE, KeyCode::Esc) => UiAction::SwitchPanel,
+        // All other keys are forwarded to the agent PTY
+        _ => UiAction::AgentInput { key },
     }
 }
 

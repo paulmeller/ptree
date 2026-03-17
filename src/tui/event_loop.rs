@@ -3,13 +3,14 @@ use crate::core::fs::branch;
 use crate::core::fs::walker::{self, WalkerMsg};
 use crate::core::tree::ToggleResult;
 use crate::tui::action::UiAction;
+use crate::tui::agent::{AgentPty, SpawnResult};
 use crate::tui::event::Event;
 use crate::tui::input;
 use crate::tui::render;
 use crate::tui::state::{AppState, Panel};
 use crate::tui::theme::Theme;
 use crossbeam_channel::{Receiver, Sender};
-use crossterm::event::{Event as CEvent, KeyEventKind};
+use crossterm::event::{Event as CEvent, KeyCode, KeyEventKind, KeyModifiers};
 use ratatui::Terminal;
 use std::collections::HashSet;
 
@@ -81,9 +82,20 @@ pub fn run<B: ratatui::backend::Backend>(
             Event::Tick => {
                 needs_render = false;
             }
+            Event::AgentOutput => {
+                // Parser already updated by the reader thread; just re-render
+            }
+            Event::AgentExited => {
+                state.agent_pty = None;
+                state.agent_error = Some("Agent process exited".to_string());
+            }
         }
 
         if state.should_quit {
+            // Clean up agent process on exit
+            if let Some(ref mut agent) = state.agent_pty {
+                agent.shutdown();
+            }
             break;
         }
 
@@ -157,6 +169,7 @@ fn process_action(state: &mut AppState, action: UiAction, channels: &Channels) {
             state.active_panel = match state.active_panel {
                 Panel::Tree => Panel::FileList,
                 Panel::FileList => Panel::Tree,
+                Panel::Agent => Panel::Tree,
             };
         }
 
@@ -239,6 +252,64 @@ fn process_action(state: &mut AppState, action: UiAction, channels: &Channels) {
             state.toggle_layout();
         }
 
+        // Agent panel
+        UiAction::ToggleAgent => {
+            if state.active_panel == Panel::Agent {
+                // Switch back to tree
+                state.active_panel = Panel::Tree;
+            } else {
+                // Spawn agent if not already running
+                if state.agent_pty.is_none() {
+                    state.agent_error = None;
+                    let cwd = state
+                        .current_dir
+                        .clone()
+                        .unwrap_or_else(|| state.root_path.clone());
+                    let (_, rows) = state.terminal_size;
+                    let cols = state.terminal_size.0;
+                    // Use roughly the right panel size
+                    let agent_rows = rows.saturating_sub(3); // title + status + command bars
+                    let agent_cols = (cols as f32 * 0.7) as u16;
+                    match AgentPty::spawn(
+                        state.config.agent.command,
+                        &cwd,
+                        agent_rows,
+                        agent_cols,
+                    ) {
+                        SpawnResult::Ok(pty) => {
+                            pty.start_reader(channels.event_tx.clone());
+                            state.agent_pty = Some(pty);
+                        }
+                        SpawnResult::NotFound { command } => {
+                            state.agent_error = Some(format!(
+                                "\"{}\" not found in PATH.\n  {}\n\n  Configure in ~/.config/ptree/config.toml:\n    [agent]\n    command = \"{}\"",
+                                command.binary_name(),
+                                command.install_hint(),
+                                if command == crate::config::AgentCommand::Claude {
+                                    "opencode"
+                                } else {
+                                    "claude"
+                                },
+                            ));
+                        }
+                        SpawnResult::Error(msg) => {
+                            state.agent_error = Some(msg);
+                        }
+                    }
+                }
+                state.active_panel = Panel::Agent;
+            }
+        }
+
+        UiAction::AgentInput { key } => {
+            if let Some(ref mut agent) = state.agent_pty {
+                let bytes = key_event_to_bytes(key);
+                if !bytes.is_empty() {
+                    agent.write_input(&bytes);
+                }
+            }
+        }
+
         UiAction::None => {}
     }
 }
@@ -305,5 +376,47 @@ fn process_fs_change(state: &mut AppState, paths: &[std::path::PathBuf], channel
         && affected_dirs.contains(current_dir)
     {
         state.refresh_file_list();
+    }
+}
+
+/// Convert a crossterm KeyEvent into bytes to send to the PTY
+fn key_event_to_bytes(key: crossterm::event::KeyEvent) -> Vec<u8> {
+    let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+
+    match key.code {
+        KeyCode::Char(c) => {
+            if ctrl {
+                // Ctrl+A = 0x01, Ctrl+B = 0x02, ..., Ctrl+Z = 0x1A
+                let byte = (c.to_ascii_lowercase() as u8).wrapping_sub(b'a').wrapping_add(1);
+                vec![byte]
+            } else {
+                let mut buf = [0u8; 4];
+                let s = c.encode_utf8(&mut buf);
+                s.as_bytes().to_vec()
+            }
+        }
+        KeyCode::Enter => vec![b'\r'],
+        KeyCode::Backspace => vec![0x7f],
+        KeyCode::Tab => vec![b'\t'],
+        KeyCode::Esc => vec![0x1b],
+        KeyCode::Up => b"\x1b[A".to_vec(),
+        KeyCode::Down => b"\x1b[B".to_vec(),
+        KeyCode::Right => b"\x1b[C".to_vec(),
+        KeyCode::Left => b"\x1b[D".to_vec(),
+        KeyCode::Home => b"\x1b[H".to_vec(),
+        KeyCode::End => b"\x1b[F".to_vec(),
+        KeyCode::PageUp => b"\x1b[5~".to_vec(),
+        KeyCode::PageDown => b"\x1b[6~".to_vec(),
+        KeyCode::Delete => b"\x1b[3~".to_vec(),
+        KeyCode::Insert => b"\x1b[2~".to_vec(),
+        KeyCode::F(n) => match n {
+            1 => b"\x1bOP".to_vec(),
+            2 => b"\x1bOQ".to_vec(),
+            3 => b"\x1bOR".to_vec(),
+            4 => b"\x1bOS".to_vec(),
+            5..=8 => format!("\x1b[{}{}", 15 + n - 5, "~").into_bytes(),
+            _ => vec![],
+        },
+        _ => vec![],
     }
 }

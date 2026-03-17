@@ -58,4 +58,8 @@ pub enum UiAction {
     ToggleHidden,
     ToggleLayout,
     None,
+
+    // Agent panel
+    ToggleAgent,
+    AgentInput { key: crossterm::event::KeyEvent },
 }

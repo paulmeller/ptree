@@ -21,6 +21,7 @@ impl<'a> Widget for CommandBar<'a> {
                 ("*", "Log branch"),
                 (".", "Hidden"),
                 ("F2", "Layout"),
+                ("F3", "Agent"),
                 ("q", "Quit"),
             ],
             Panel::FileList => &[
@@ -32,6 +33,12 @@ impl<'a> Widget for CommandBar<'a> {
                 ("r", "Reverse"),
                 ("Tab", "Tree"),
                 ("F2", "Layout"),
+                ("F3", "Agent"),
+                ("q", "Quit"),
+            ],
+            Panel::Agent => &[
+                ("Esc", "Back"),
+                ("F3", "Toggle agent"),
                 ("q", "Quit"),
             ],
         };

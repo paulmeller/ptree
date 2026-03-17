@@ -1,10 +1,11 @@
 use crate::config::LayoutMode;
+use crate::tui::components::agent_panel::AgentPanel;
 use crate::tui::components::command_bar::CommandBar;
 use crate::tui::components::file_panel::FilePanel;
 use crate::tui::components::status_bar::StatusBar;
 use crate::tui::components::title_bar::TitleBar;
 use crate::tui::components::tree_panel::TreePanel;
-use crate::tui::state::AppState;
+use crate::tui::state::{AppState, Panel};
 use crate::tui::theme::Theme;
 use crate::tui::widgets::stats_widget::StatsWidget;
 use ratatui::Frame;
@@ -67,7 +68,7 @@ fn render_modern(frame: &mut Frame, state: &mut AppState, theme: &Theme) {
     let _ = state.active_visible_nodes();
 
     if split_mode {
-        // Split: tree (30%) | file panel (70%)
+        // Split: tree (30%) | right panel (70%)
         let h_chunks = Layout::default()
             .direction(Direction::Horizontal)
             .constraints([Constraint::Percentage(30), Constraint::Percentage(70)])
@@ -82,17 +83,31 @@ fn render_modern(frame: &mut Frame, state: &mut AppState, theme: &Theme) {
         let tree_panel = TreePanel { state, theme };
         tree_panel.render(h_chunks[0], frame.buffer_mut());
 
-        // File panel
-        let file_panel = FilePanel { state, theme };
-        file_panel.render(h_chunks[1], frame.buffer_mut());
+        // Right panel: agent or file panel
+        if state.active_panel == Panel::Agent {
+            let agent_panel = AgentPanel { state, theme };
+            agent_panel.render(h_chunks[1], frame.buffer_mut());
+        } else {
+            let file_panel = FilePanel { state, theme };
+            file_panel.render(h_chunks[1], frame.buffer_mut());
+        }
     } else {
-        // Tree-only mode
-        state.layout_geo.tree_height = main_area.height as usize;
-        state.layout_geo.tree_panel_width = main_area.width;
-        state.layout_geo.file_height = 0;
+        // Narrow mode: show agent panel full-width when active, otherwise tree-only
+        if state.active_panel == Panel::Agent {
+            state.layout_geo.tree_height = 0;
+            state.layout_geo.tree_panel_width = 0;
+            state.layout_geo.file_height = main_area.height as usize;
 
-        let tree_panel = TreePanel { state, theme };
-        tree_panel.render(main_area, frame.buffer_mut());
+            let agent_panel = AgentPanel { state, theme };
+            agent_panel.render(main_area, frame.buffer_mut());
+        } else {
+            state.layout_geo.tree_height = main_area.height as usize;
+            state.layout_geo.tree_panel_width = main_area.width;
+            state.layout_geo.file_height = 0;
+
+            let tree_panel = TreePanel { state, theme };
+            tree_panel.render(main_area, frame.buffer_mut());
+        }
     }
 
     // Status bar
@@ -209,8 +224,14 @@ fn render_classic(frame: &mut Frame, state: &mut AppState, theme: &Theme) {
     // Horizontal separator
     render_classic_separator(separator_area, frame.buffer_mut(), theme);
 
-    // File list (full width, reuse FilePanel without the vertical separator)
-    render_classic_file_list(file_area, state, theme, frame.buffer_mut());
+    // Lower area: agent panel or file list
+    if state.active_panel == Panel::Agent {
+        let agent_panel = AgentPanel { state, theme };
+        agent_panel.render(file_area, frame.buffer_mut());
+    } else {
+        // File list (full width, reuse FilePanel without the vertical separator)
+        render_classic_file_list(file_area, state, theme, frame.buffer_mut());
+    }
 
     // Command bar
     let command_bar = CommandBar {
